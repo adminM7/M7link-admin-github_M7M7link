@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="th" data-theme="midnight" data-accent="indigo">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>M7 ULTRA API LINK — Auto Integration Studio (All-in-One)</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div id="m7OwnerLockGate" aria-modal="true" role="dialog">
+  <div class="m7-gate-card">
+    <div class="m7-gate-title" id="m7GateTitle">ยืนยันสิทธิ์เจ้าของ</div>
+    <div class="m7-gate-sub" id="m7GateSub">กรอกรหัสยืนยันเพื่อเปิดใช้งาน</div>
+    <input type="password" id="m7OwnerCodeInput" class="input-box" autocomplete="off" placeholder="รหัสยืนยัน" onkeydown="if(event.key==='Enter')submitM7OwnerCode()" />
+    <button class="btn-primary" style="width:100%; justify-content:center; padding:10px;" onclick="submitM7OwnerCode()">ยืนยัน</button>
+    <div class="m7-gate-err" id="m7GateErr"></div>
+  </div>
+</div>
+
+<div id="loadingScreen" class="loading-screen">
+  <div id="loadingSpinner" class="spinner"></div>
+  <div id="loadingText" style="font-size:14px; color:#cbd5e1; text-align:center;">กำลังเปิดหน้าเว็บ...</div>
+  <div id="loadingErrorBox" class="m7-404-box" style="display:none;">
+    <div class="m7-404-glow"></div>
+    <div class="m7-404-badge">HTTP 404 • LINK UNAVAILABLE</div>
+    <div class="m7-404-code">404</div>
+    <div class="m7-404-title">ไม่พบหน้าที่คุณต้องการ</div>
+    <div class="m7-404-desc" id="loadingErrorMsg">ลิงก์อาจหมดอายุ ถูกลบ หรือโหลดข้อมูลไม่สำเร็จในขณะนี้</div>
+    <div class="m7-404-actions">
+      <button class="btn-primary" onclick="retryLoadCurrentLink()">🔄 ลองโหลดใหม่</button>
+      <button onclick="clearHashAndOpenEditor()">🏠 กลับหน้าหลัก</button>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="fileInput" accept=".zip,.html,.htm,application/zip" style="display:none" />
+<input type="file" id="addAssetInput" style="display:none" multiple />
+<input type="file" id="backupImportInput" style="display:none" />
+
+<header>
+  <div class="brand">
+    <div class="logo" id="brandLogo">M7</div>
+    <span id="brandTitle">M7 ค่าย</span>
+    <span class="badge">ULTRA LINK + AUTO API</span>
+  </div>
+  <div class="top-actions">
+    <button onclick="openModal('guiModal')">🎨 ตกแต่ง GUI</button>
+    <button onclick="openModal('savedModal')">📂 ที่บันทึก (<span id="savedCount">0</span>)</button>
+    <button onclick="openConnectorManager()">🔌 เว็บไซต์เชื่อมต่อ</button>
+    <button onclick="openModal('accountModal')" id="accountBtn">👤 สมัครอีเมล</button>
+    <button class="btn-primary" onclick="triggerFilePick()">+ อัปโหลด ZIP/HTML</button>
+  </div>
+</header>
+
+<div id="localFileWarning" class="local-warning">
+  <span>⚠️ คุณเปิดไฟล์จากในเครื่อง (<code>file://</code>) หากวางไฟล์นี้บนเว็บของคุณเอง หรือตั้งค่าโดเมนเว็บคุณ ต้องเผยแพร่บน HTTPS และตั้งค่า API/Cloud ก่อน จึงจะแชร์ข้ามเครื่องได้</span>
+  <button class="btn-warning" style="padding:5px 10px; font-size:11px;" onclick="openModal('shareOptionsModal')">🌐 ตั้งค่าโดเมนเว็บ</button>
+</div>
+
+<div id="linkBar" class="link-bar">
+  <span class="status-dot"></span>
+  <span id="linkModeTag" class="link-mode-tag tag-cloud">☁️ ลิงก์สั้นเปิดได้ทุกเครื่อง</span>
+  <select id="linkExpirySelect" class="expiry-select-inline" onchange="onExpiryChanged()" title="ตั้งเวลาหมดอายุของลิงก์">
+    <option value="1d">⏳ อายุ 1 วัน</option>
+    <option value="1y">📅 อายุ 1 ปี</option>
+    <option value="perm" selected>♾️ ถาวร (ไม่มีวันหมดอายุ)</option>
+  </select>
+  <input type="text" id="shareUrlInput" class="link-input" readonly placeholder="ลิงก์โปรเจกต์จะแสดงที่นี่..." />
+  <button id="copyBtn" class="btn-primary" onclick="copyShareUrl()">📋 คัดลอกลิงก์</button>
+  <button id="nativeShareBtn" class="btn-info" onclick="shareViaSystem()">📤 แชร์ลิงก์</button>
+  <button id="updateLinkBtn" class="btn-success" onclick="saveAndGeneratePublicLink()">💾 บันทึก & อัปเดตลิงก์</button>
+  <button class="btn-warning" onclick="openM7Security()">🛡️ ป้องกันการมองเห็น</button>
+  <button class="btn-info" onclick="openM7Vault()">🔐 File Vault</button>
+  <button onclick="openModal('shareOptionsModal')">⚙️ ระบบลิงก์</button>
+  
+  
+</div>
+
+<div class="mobile-tabs">
+  <button class="tab-btn active" data-tab="preview" onclick="switchTab('preview')">🌐 หน้าเว็บจริง</button>
+  <button class="tab-btn" data-tab="code" onclick="switchTab('code')">💻 โค้ด & แก้ไข</button>
+  <button class="tab-btn" data-tab="files" onclick="switchTab('files')">📁 ไฟล์ (<span id="mobileFileCount">0</span>)</button>
+</div>
+
+<div class="workspace" id="dropZone">
+  <div id="emptyState" class="empty-state">
+    <div class="drop-card">
+      <div style="font-size: 44px;">🚀</div>
+      <h2>M7 ค่าย — ระบบลิงก์สั้นเปิดข้ามเครื่องได้ทันที</h2>
+      <p>อัปโหลด ZIP หรือ HTML แล้วเลือกบันทึกผ่าน M7 Server, API ของคุณ หรือ Cloud สำรอง พร้อมตั้งวันหมดอายุ ระบบจะแจ้งชัดเจนเมื่อใช้ลิงก์แบบฝังข้อมูล</p>
+      <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+        <button class="btn-primary" style="padding:11px 18px; font-size:14px;" onclick="triggerFilePick()">📁 เลือกไฟล์ ZIP / HTML</button>
+        <button style="padding:11px 16px; font-size:14px;" onclick="createStarterProject()">✨ สร้างโปรเจกต์ตัวอย่าง</button>
+      </div>
+    </div>
+  </div>
+
+  <aside id="pane-files" class="pane">
+    <div class="pane-header">
+      <span>โครงสร้างไฟล์</span>
+      <button style="padding:4px 8px; font-size:11px;" onclick="renameProjectPrompt()">🏷️ ชื่อโปรเจกต์</button>
+    </div>
+    <div class="file-toolbar">
+      <input id="fileSearchInput" class="input-box" style="width:100%;padding:7px 8px;font-size:11px;" placeholder="ค้นหาไฟล์..." oninput="renderFileList()" />
+      <button onclick="downloadProjectFilesBackup()">💾 สำรองไฟล์</button>
+      <button class="btn-primary" onclick="createNewFile('index.html')">+ HTML</button>
+      <button onclick="createNewFile('style.css')">+ CSS</button>
+      <button onclick="createNewFile('app.js')">+ JS</button>
+      <button onclick="createNewFile()">+ ไฟล์ว่าง</button>
+      <button class="btn-success" onclick="openQuickAddFileModal()">➕ เพิ่มไฟล์อีกตัว</button>
+      <button class="btn-info" onclick="triggerAddAssets()">📎 แนบไฟล์/รูป</button>
+    </div>
+    <div id="fileList" class="file-list"></div>
+  </aside>
+
+  <section id="pane-code" class="pane">
+    <div class="pane-header">
+      <span id="currentFileName" style="font-weight:600; color:var(--text-main); overflow:hidden; text-overflow:ellipsis;">ยังไม่ได้เลือกไฟล์</span>
+      <div style="display:flex; gap:5px; flex-shrink:0;">
+        <button id="renameFileBtn" style="padding:4px 8px; font-size:11px; display:none;" onclick="renameSelectedFile()">✏️ เปลี่ยนชื่อ</button>
+        <button id="duplicateFileBtn" style="padding:4px 8px; font-size:11px; display:none;" onclick="duplicateSelectedFile()">📑 ทำสำเนา</button>
+        <button id="deleteFileBtn" class="btn-danger" style="padding:4px 8px; font-size:11px; display:none;" onclick="deleteSelectedFile()">🗑️ ลบไฟล์</button>
+        <button id="editToggleBtn" style="padding:4px 10px; font-size:11px;" onclick="toggleEditMode()">✏️ แก้ไขโค้ด</button>
+        <button id="runEditedBtn" class="btn-success" style="padding:4px 10px; font-size:11px; display:none;" onclick="applyEditedCode()">▶ รันไฟล์ทันที</button>
+      </div>
+    </div>
+    <div class="code-area">
+      <pre id="codeViewer">เลือกไฟล์ทางซ้ายเพื่อดูหรือแก้ไขโค้ด...</pre>
+      <textarea id="codeEditor" spellcheck="false" placeholder="พิมพ์หรือวางโค้ดที่นี่..."></textarea>
+    </div>
+  </section>
+
+  <section id="pane-preview" class="pane active">
+    <div class="pane-header">
+      <span id="liveRunHeaderLabel">Live Run • ตัวจำลองหน้าเว็บ (Preview)</span>
+      <div style="display:flex; gap:5px; flex-wrap:wrap;">
+        <button style="padding:4px 7px; font-size:11px;" onclick="setPreviewDevice('desktop')" title="หน้าจอคอม">🖥️</button>
+        <button style="padding:4px 7px; font-size:11px;" onclick="setPreviewDevice('tablet')" title="แท็บเล็ต">📟</button>
+        <button style="padding:4px 7px; font-size:11px;" onclick="setPreviewDevice('mobile')" title="มือถือ">📱</button>
+        <button class="btn-success" style="padding:4px 8px; font-size:11px;" onclick="runActiveFileNow()">▶ รันไฟล์</button>
+        <button style="padding:4px 8px; font-size:11px;" onclick="openInNewTab()">↗ เปิดแท็บใหม่</button>
+        <button style="padding:4px 8px; font-size:11px;" onclick="downloadStandaloneHtml()">📥 โหลด .html</button>
+      </div>
+    </div>
+    <div class="preview-stage">
+      <iframe id="previewFrame" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-same-origin allow-downloads"></iframe>
+    </div>
+  </section>
+</div>
+
+<!-- GUI Customizer Modal -->
+<div id="guiModal" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-head">
+      <span>🎨 ระบบตกแต่ง GUI & ธีมหน้าจอ</span>
+      <button onclick="closeModal('guiModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="field-group">
+        <label>ธีมพื้นหลัง (Theme Preset)</label>
+        <div class="theme-grid" id="themePresetGrid">
+          <div class="theme-card" data-val="midnight" onclick="setGuiOption('theme', 'midnight')">🌌 Midnight</div>
+          <div class="theme-card" data-val="cyberpunk" onclick="setGuiOption('theme', 'cyberpunk')">🔮 Cyberpunk</div>
+          <div class="theme-card" data-val="emerald-forest" onclick="setGuiOption('theme', 'emerald-forest')">🌲 Emerald</div>
+          <div class="theme-card" data-val="obsidian" onclick="setGuiOption('theme', 'obsidian')">🖤 Obsidian</div>
+          <div class="theme-card" data-val="sunset-amber" onclick="setGuiOption('theme', 'sunset-amber')">🌅 Sunset</div>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label>สีปุ่มและไฮไลต์หลัก (Accent Color)</label>
+        <div class="accent-row" id="accentPickerRow">
+          <div class="accent-dot" data-val="indigo" style="background:#6366f1;" onclick="setGuiOption('accent', 'indigo')" title="Indigo"></div>
+          <div class="accent-dot" data-val="emerald" style="background:#10b981;" onclick="setGuiOption('accent', 'emerald')" title="Emerald"></div>
+          <div class="accent-dot" data-val="pink" style="background:#ec4899;" onclick="setGuiOption('accent', 'pink')" title="Pink"></div>
+          <div class="accent-dot" data-val="cyan" style="background:#06b6d4;" onclick="setGuiOption('accent', 'cyan')" title="Cyan"></div>
+          <div class="accent-dot" data-val="amber" style="background:#f59e0b;" onclick="setGuiOption('accent', 'amber')" title="Amber"></div>
+          <div class="accent-dot" data-val="violet" style="background:#8b5cf6;" onclick="setGuiOption('accent', 'violet')" title="Violet"></div>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label>ความโค้งมนของปุ่มและการ์ด (Border Radius): <span id="radiusLabel">10px</span></label>
+        <input type="range" id="radiusSlider" min="0" max="22" value="10" oninput="setGuiOption('radius', this.value)" />
+      </div>
+
+      <div class="field-group">
+        <label>ขนาดตัวอักษรหน้าเขียนโค้ด (Editor Font Size): <span id="fontSizeLabel">13px</span></label>
+        <input type="range" id="fontSizeSlider" min="11" max="18" value="13" oninput="setGuiOption('fontSize', this.value)" />
+      </div>
+
+      <div class="field-group">
+        <label>ชื่อแบรนด์หัวเว็บของคุณ (Custom Header Brand)</label>
+        <input type="text" id="customBrandInput" class="input-box" placeholder="เช่น M7 ค่าย" oninput="setGuiOption('brandTitle', this.value)" />
+      </div>
+
+      <div style="display:flex; gap:8px; margin-top:4px;">
+        <button class="btn-primary" style="flex:1; justify-content:center;" onclick="closeModal('guiModal'); showToast('🎨 บันทึกการตกแต่ง GUI เรียบร้อย!');">✅ เสร็จสิ้น</button>
+        <button class="btn-danger" onclick="resetGuiSettings()">รีเซ็ตค่าเริ่มต้น</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Account Modal -->
+<div id="accountModal" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-head">
+      <span>👤 บัญชีอีเมล & สำรองข้อมูล</span>
+      <button onclick="closeModal('accountModal')">✕</button>
+    </div>
+    <div class="modal-body" id="accountModalBody"></div>
+  </div>
+</div>
+
+<!-- Saved Projects Modal -->
+<div id="savedModal" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-head">
+      <span>📂 โปรเจกต์ที่บันทึกไว้</span>
+      <button onclick="closeModal('savedModal')">✕</button>
+    </div>
+    <div class="modal-body" id="savedListContainer"></div>
+  </div>
+</div>
+
+<!-- Cloud Short Link Settings Modal -->
+<div id="shareOptionsModal" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-head">
+      <span>⚙️ ระบบลิงก์สั้นข้ามเครื่อง & ตั้งเวลาหมดอายุ</span>
+      <button onclick="closeModal('shareOptionsModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="info-box"><b>หมายเหตุเรื่องความถาวรและความเป็นส่วนตัว:</b> ลิงก์ Cloud สำรองใช้บริการจัดเก็บภายนอกและอาจมีข้อจำกัด/เปลี่ยนแปลงได้ หากต้องการควบคุมข้อมูลและลิงก์ระยะยาว ให้เชื่อม M7 API บนเซิร์ฟเวอร์ของคุณเอง ใช้ HTTPS และกำหนดนโยบายสำรองข้อมูล</div>
+      <div class="success-box">
+        <b>☁️ ระบบลิงก์สั้น (Cross-Device Cloud Short Link):</b><br>
+        • ระบบจะซิงก์ข้อมูลขึ้น Cloud Storage อัตโนมัติและสร้างลิงก์สั้น <code>#g=รหัสสั้น</code> ชี้ตรงเข้าเว็บคุณเอง<br>
+        • มือถืออีกเครื่องหรือคนอื่นสามารถกดเปิดลิงก์ได้ทันทีโดยไม่ติดปัญหาหาข้อมูลไม่เจอ<br>
+        • รองรับการตั้งเวลาหมดอายุ <b>1 วัน</b>, <b>1 ปี</b> และ <b>ถาวร</b> ครบถ้วน
+      </div>
+      <div class="field-group">
+        <label>URL เว็บไซต์หลักของคุณ (Base URL)</label>
+        <input type="url" id="customBaseUrlInput" class="input-box" placeholder="เช่น https://dminm7.github.io/ หรือเว้นว่างเพื่อใช้ URL ปัจจุบันอัตโนมัติ" />
+      </div>
+      <div class="field-group">
+        <label>โหมดสร้างลิงก์สั้น</label>
+        <select id="linkEngineModeSelect" class="input-box">
+          <option value="cloud-short">☁️ ลิงก์สั้น Cloud อัตโนมัติ (#g=รหัสสั้น — สั้นมาก เปิดข้ามเครื่องได้ทุกเครื่อง)</option>
+          <option value="self-api">🔌 เชื่อมต่อ API / PHP ของเว็บคุณเอง (Custom Self-Hosted API)</option>
+          <option value="embed-self">📦 ลิงก์ฝังโค้ดบีบอัดในตัว (#c=... — ไม่ง้อเน็ต/คลาวด์)</option>
+        </select>
+      </div>
+      <div class="field-group" id="customApiGroup" style="display:none;">
+        <label>Custom Save/Load API URL บนเว็บของคุณ</label>
+        <input type="url" id="customApiUrlInput" class="input-box" placeholder="https://m7camp.com/api/link.php" />
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn-primary" style="flex:1; justify-content:center;" onclick="saveShareSettings()">💾 บันทึกการตั้งค่าลิงก์</button>
+        <button class="btn-danger" onclick="clearShareSettings()">ล้างค่า</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- M7 Local File Vault -->
+<div id="m7VaultModal" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-head">
+      <span>🔐 M7 File Vault — ป้องกันไฟล์ด้วยคีย์ส่วนตัว</span>
+      <button onclick="closeModal('m7VaultModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="info-box">
+        ระบบนี้แยกจาก API ทั้งหมด ใช้การเข้ารหัส AES-GCM ในเบราว์เซอร์ เมื่อสั่งล็อก M7 จะเก็บไฟล์เป็นข้อมูลเข้ารหัสและแสดงจำนวนไฟล์เป็น 0 ในหน้าจัดการ ส่วนลิงก์ผลงานที่สร้างไว้ไม่ถูกเปลี่ยนแปลง
+      </div>
+      <div id="m7VaultStatus" class="success-box">สถานะ: ยังไม่ได้ล็อกไฟล์</div>
+      <div class="field-group">
+        <label>ตั้งคีย์ส่วนตัว (ใช้ครั้งแรก)</label>
+        <input id="m7VaultNewKey" class="input-box" type="password" autocomplete="new-password" placeholder="ตั้งคีย์ที่คาดเดายาก" />
+      </div>
+      <div class="field-group">
+        <label>ยืนยันคีย์ส่วนตัว</label>
+        <input id="m7VaultConfirmKey" class="input-box" type="password" autocomplete="new-password" placeholder="กรอกคีย์เดิมอีกครั้ง" />
+      </div>
+      <button class="btn-primary" style="width:100%;justify-content:center;" onclick="createM7VaultKey()">สร้างคีย์และล็อกไฟล์ทั้งหมด</button>
+      <div class="field-group">
+        <label>ใส่คีย์เพื่อปลดล็อกไฟล์</label>
+        <input id="m7VaultUnlockKey" class="input-box" type="password" autocomplete="current-password" placeholder="ใส่คีย์ส่วนตัวของคุณ" />
+      </div>
+      <button class="btn-success" style="width:100%;justify-content:center;" onclick="unlockM7Vault()">ยืนยันคีย์และเปิดดูไฟล์</button>
+      <button class="btn-warning" style="width:100%;justify-content:center;" onclick="lockM7Vault()">ล็อกไฟล์ทันที</button>
+    </div>
+  </div>
+</div>
+
+<!-- M7 Private Access & Website Sync Manager -->
+<div id="m7SecurityModal" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-head">
+      <span>🛡️ ป้องกันการมองเห็น & ซิงก์เว็บไซต์อัตโนมัติ</span>
+      <button onclick="closeModal('m7SecurityModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="info-box">
+        ระบบนี้ใช้ป้องกันหน้าแก้ไขของ M7 สำหรับเจ้าของที่ยืนยันอีเมลแล้วเท่านั้น ลิงก์ผลงานที่สร้างให้ผู้ชมยังเปิดได้ตามปกติ
+      </div>
+      <div class="field-group">
+        <label style="display:flex;align-items:center;gap:9px;">
+          <input id="m7PrivateEnabled" type="checkbox" style="width:18px;height:18px;">
+          🛡️ ป้องกันหน้าแก้ไข M7 สำหรับผู้ที่ไม่ได้รับอนุญาต
+        </label>
+      </div>
+      <div class="field-group">
+        <label>อีเมลเจ้าของที่อนุญาตให้เปิดหน้าแก้ไข M7</label>
+        <textarea id="m7AllowedEmails" class="input-box" rows="4" placeholder="owner@example.com"></textarea>
+      </div>
+      <div class="field-group">
+        <label style="display:flex;align-items:center;gap:9px;">
+          <input id="m7AutoSyncEnabled" type="checkbox" checked style="width:18px;height:18px;">
+          🔄 ซิงก์ไฟล์และอัปเดตลิงก์อัตโนมัติเมื่อแก้ไข
+        </label>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn-info" style="flex:1;justify-content:center;" onclick="scanAndSyncM7Files()">🔎 สำรวจไฟล์และบันทึกรายชื่อ</button>
+        <button class="btn-primary" style="flex:1;justify-content:center;" onclick="saveM7SecuritySettings()">💾 บันทึกการป้องกัน</button>
+      </div>
+      <div class="field-group" style="border-top:1px solid var(--border);padding-top:12px;">
+        <label>👑 ระบบป้องกันสิทธิ์เป็นผู้พัฒนา (Developer Rights)</label>
+        <select id="m7DevRoleSelect" class="input-box" onchange="updateDeveloperRights()">
+          <option value="owner">👑 ผู้พัฒนา / เจ้าของเต็มสิทธิ์ (Full Access)</option>
+          <option value="editor">✏️ ผู้แก้ไขจำกัดสิทธิ์ (No Vault/Delete)</option>
+          <option value="viewer">👁️ ผู้ชมอย่างเดียว (Read-Only)</option>
+        </select>
+        <label style="display:flex;align-items:center;gap:9px;margin-top:6px;">
+          <input id="m7DevLockCheckbox" type="checkbox" style="width:18px;height:18px;" onchange="updateDeveloperRights()">
+          🔒 ล็อกสิทธิ์ผู้พัฒนา (ต้องยืนยันรหัสเจ้าของก่อนแก้/ลบ)
+        </label>
+      </div>
+      <div id="m7SecurityFeedback" class="info-box">ยังไม่ได้สำรวจไฟล์</div>
+    </div>
+  </div>
+</div>
+
+<!-- Website Connector Manager -->
+<div id="connectorModal" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-head">
+      <span>🔌 ศูนย์จัดการเว็บไซต์ที่เชื่อมต่อ</span>
+      <button onclick="closeModal('connectorModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="info-box">เพิ่มเว็บไซต์ที่คุณเป็นเจ้าของด้วย API URL และ API Key ของเว็บไซต์ปลายทาง</div>
+      <div class="field-group">
+        <label>ชื่อเว็บไซต์</label>
+        <input id="connectorName" class="input-box" placeholder="เช่น เว็บไซต์ร้านค้าของฉัน" />
+      </div>
+      <div class="field-group">
+        <label>URL เว็บไซต์</label>
+        <input id="connectorSiteUrl" type="url" class="input-box" placeholder="https://example.com" />
+      </div>
+      <div class="field-group">
+        <label>API Endpoint ของเว็บไซต์</label>
+        <input id="connectorApiUrl" type="url" class="input-box" placeholder="https://example.com/api" />
+      </div>
+      <div class="field-group">
+        <label>API Key ของเว็บไซต์</label>
+        <input id="connectorApiKey" type="password" class="input-box" autocomplete="off" placeholder="วาง API Key" />
+      </div>
+      <div class="field-group">
+        <label>อีเมลเจ้าของ M7</label>
+        <input id="m7ProtectionEmail" type="email" class="input-box" autocomplete="email" placeholder="owner@example.com" />
+        <button class="btn-warning" style="width:100%;justify-content:center;margin-top:8px;" onclick="setupM7ProtectionConnection()">🛡️ ยืนยันอีเมลและสร้างลิงก์ป้องกัน</button>
+        <div id="m7ProtectionOtpArea" style="display:none;margin-top:10px;">
+          <input id="m7ProtectionOtp" class="input-box" placeholder="กรอกรหัสยืนยัน" />
+          <button class="btn-primary" style="width:100%;justify-content:center;margin-top:8px;" onclick="verifyM7ProtectionEmail()">ยืนยันรหัสและเชื่อมต่อ</button>
+        </div>
+        <div id="m7ProtectionLinkArea" style="display:none;margin-top:10px;">
+          <input id="m7ProtectionLink" class="input-box" readonly />
+          <button class="btn-info" style="width:100%;justify-content:center;margin-top:8px;" onclick="copyM7ProtectionLink()">คัดลอกลิงก์ป้องกัน</button>
+        </div>
+        <div id="m7ProtectionFeedback" class="info-box" style="margin-top:8px;">ยังไม่ได้ยืนยันอีเมล</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn-info" style="flex:1;justify-content:center;" onclick="testWebsiteConnector()">🔎 ทดสอบการเชื่อมต่อ</button>
+        <button class="btn-primary" style="flex:1;justify-content:center;" onclick="saveWebsiteConnector()">➕ บันทึกเว็บไซต์</button>
+      </div>
+      <div id="connectorFeedback" class="info-box">ยังไม่ได้ทดสอบการเชื่อมต่อ</div>
+      <div id="connectorList" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+  </div>
+</div>
+
+
+<div id="quickAddFileModal" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-head">
+      <span>➕ เพิ่มไฟล์ใหม่ในโปรเจกต์ (ไม่ต้องเปลี่ยนหน้า)</span>
+      <button onclick="closeModal('quickAddFileModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="field-group">
+        <label>ชื่อไฟล์ (เช่น encoder.js, data.json, sub/page.html)</label>
+        <input id="quickFileNameInput" class="input-box" placeholder="encoder.js" />
+      </div>
+      <div class="field-group">
+        <label>เลือกไฟล์จากเครื่องเพื่อนำเข้าเนื้อหา (ไม่บังคับ)</label>
+        <input id="quickFileImportInput" type="file" class="input-box" onchange="importFileIntoQuickAdd(this)" />
+      </div>
+      <div class="field-group">
+        <label>เนื้อหาไฟล์ (วางโค้ดหรือปล่อยว่างได้)</label>
+        <textarea id="quickFileContentInput" class="input-box" rows="8" style="font-family:ui-monospace,monospace;" placeholder="วางโค้ดของไฟล์ที่นี่..."></textarea>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn-primary" style="flex:1;justify-content:center;" onclick="confirmQuickAddFile()">✅ เพิ่มไฟล์และรันทันที</button>
+        <button onclick="closeModal('quickAddFileModal')">ยกเลิก</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- M7 Numeric Code Shield Modal -->
+
+</div>
+
+
+<!-- M7 Developer Rights Verification Modal -->
+<div id="m7DevVerifyModal" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-head">
+      <span>👑 ยืนยันสิทธิ์ผู้พัฒนา (Developer Verification)</span>
+      <button onclick="closeModal('m7DevVerifyModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="info-box">
+        ยืนยันสิทธิ์ผู้พัฒนาก่อนแปลงโค้ดระบบเป็นชุดตัวเลขหรือเปลี่ยนสิทธิ์ในหน้าเว็บ (ระบบจะไม่เด้งไปหน้าอื่น)
+      </div>
+      <div class="field-group">
+        <label>รหัสยืนยันผู้พัฒนา</label>
+        <input id="m7DevVerifyInput" type="password" class="input-box" autocomplete="off" placeholder="กรอกรหัสยืนยันผู้พัฒนา" onkeydown="if(event.key==='Enter')submitDevVerifyModal()" />
+      </div>
+      <div id="m7DevVerifyErr" class="m7-gate-err"></div>
+      <button class="btn-success" style="width:100%;justify-content:center;" onclick="submitDevVerifyModal()">🟢 ยืนยันสิทธิ์และดำเนินการต่อ</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="link-engine.js"></script>
+<script src="app.js"></script>
+
+</body>
+</html>
