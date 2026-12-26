@@ -1,0 +1,15 @@
+{
+  "name": "M7 Full Working Suite",
+  "version": "21.0.0",
+  "cacheBust": "v=21",
+  "filesCount": 19,
+  "addedInV21": [
+    "live-feature-flags",
+    "api-ttl-cache-and-request-dedup",
+    "env-profiles-and-secret-masking",
+    "payload-schema-validator",
+    "offline-task-queue-and-retry",
+    "indexeddb-inspector-and-cleaner",
+    "global-error-boundary-and-diagnostics-export"
+  ]
+}
